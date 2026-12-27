@@ -1,0 +1,43 @@
+name: Build Azoth
+on:
+  push:
+    branches: [azoth]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DAZOTH_TESTS=ON
+      - name: Build
+        run: cmake --build build --config Release --parallel --target Azoth_VST3 Azoth_Standalone AzothHost
+      - name: Test against a mock music program
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp -r build/Azoth_artefacts/Release/VST3/Azoth.vst3 dist/
+          "$(find build -name AzothHost.exe | head -1)" tests/voice.flac dist/shots
+      - name: Check with pluginval
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath .
+          $p = Start-Process .\pluginval.exe -ArgumentList '--strictness-level','8','--validate-in-process','--timeout-ms','600000','--output-dir','dist','--validate',"$pwd\dist\Azoth.vst3" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Make the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          & $iscc installer.iss
+          Start-Process .\dist\Azoth-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          if (-not (Test-Path "$env:CommonProgramFiles\VST3\Azoth.vst3\Contents\x86_64-win\Azoth.vst3")) { Write-Error 'The installer did not put the plugin in place'; exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Azoth
+          path: dist
