@@ -459,7 +459,7 @@ void Roll::drawKeys (Graphics& g)
         {
             const Rectangle<float> r (0, y + h * 0.08f, keysW * 0.6f, h * 0.84f);
             g.setColour (Colours::black.withAlpha (0.45f)); g.fillRect (r.translated (1.5f, 1.5f));
-            g.setOpacity (1); g.drawImage (pics.rust, r, RectanglePlacement::fillDestination); g.setColour (Colour (0xffb08d7a).withAlpha (0.6f)); g.fillRect (r.withHeight (1)); g.setColour (Colours::black); g.drawRect (r, 1.f);
+            g.setOpacity (1); g.drawImage (pics.rust, r, RectanglePlacement::stretchToFit); g.setColour (Colour (0xffb08d7a).withAlpha (0.6f)); g.fillRect (r.withHeight (1)); g.setColour (Colours::black); g.drawRect (r, 1.f);
         }
         else
         {
