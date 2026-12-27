@@ -19,8 +19,9 @@ app = subprocess.Popen([str(dist / "SwingForecast.exe"), "--smoke", str(out), st
 while not out.exists() and time.time() - start < 240 and app.poll() is None:
     time.sleep(0.5)
 print(f"Result after {time.time() - start:.0f}s")
+time.sleep(2)  # the window stays open for 6 seconds after the last step
+ImageGrab.grab().save(dist / "screenshot.png")
 while app.poll() is None and time.time() - start < 300:
-    ImageGrab.grab().save(dist / "screenshot.png")
     time.sleep(1)
 if app.poll() is None:
     app.kill()
