@@ -310,7 +310,7 @@ class PortfolioTab:
 
 class MomentumTab:
     COLUMNS = (("rank", "Rank", 45), ("company", "Company", 85), ("past", "Past year", 75), ("score", "Score", 60),
-               ("agree", "Models in favour", 110), ("range", "Six-month range", 125), ("why", "Main reasons", 190))
+               ("agree", "Models in favour", 110), ("range", "Six-month range", 125), ("why", "Main reason", 190))
 
     def __init__(self, app):
         self.app, self.models, self.result = app, None, None
@@ -372,7 +372,7 @@ class MomentumTab:
         for name, r in t.iterrows():
             self.table.insert("", "end", values=(
                 f"{r['rank']:.0f}", name, pct(r["past year"]), f"{r.final:+.2f}", f"{r.agree:.0f} of 5",
-                f"{pct(r.low)} to {pct(r.high)}", ", ".join(self.app.mo.why(result, name, 2)[0]) or "nothing stands out"))
+                f"{pct(r.low)} to {pct(r.high)}", ", ".join(self.app.mo.why(result, name, 1)[0]) or "nothing stands out"))
         self.headline.config(text=f"{len(t)} winners ranked out of {int(result['data']['live'][-1].sum())} companies")
         lines = [f"Outlook: the next six months, from prices up to {result['date']:%d %B %Y}.",
                  "Save the report to see every score, signal and test result."]
