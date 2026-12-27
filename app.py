@@ -22,7 +22,7 @@ class App:
         root.title("Swing Forecast")
         root.configure(bg=BG)
         root.geometry("780x700")
-        root.minsize(680, 620)
+        root.minsize(740, 620)
         style = ttk.Style()
         style.configure("TFrame", background=BG)
         style.configure("TLabel", background=BG, foreground=INK, font=("Segoe UI", 10))
@@ -212,9 +212,9 @@ class App:
 
 
 class PortfolioTab:
-    COLUMNS = (("company", "Company", 120), ("amount", "Amount", 90), ("money", "Share of money", 105),
-               ("risk", "Share of risk", 100), ("daily", "Daily swing", 90), ("range", "Likely range", 125),
-               ("even", "Even-risk split", 105))
+    COLUMNS = (("company", "Company", 90), ("amount", "Amount", 75), ("money", "Share of money", 100),
+               ("risk", "Share of risk", 90), ("daily", "Daily swing", 80), ("range", "Likely range", 120),
+               ("even", "Even-risk split", 100))
 
     def __init__(self, app):
         self.app, self.result, self.amounts = app, None, {}
