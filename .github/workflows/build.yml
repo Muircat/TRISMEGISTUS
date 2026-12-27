@@ -27,7 +27,7 @@ jobs:
       - name: Build the exe
         run: >
           pyinstaller --noconfirm --onefile --windowed --name SwingForecast
-          --add-data "assets;assets" --hidden-import swing_model
+          --add-data "assets;assets" --hidden-import swing_model --hidden-import portfolio
           --exclude-module skfolio --exclude-module matplotlib --exclude-module cvxpy
           --exclude-module plotly --exclude-module pytest --exclude-module PIL app.py
       - name: Open the finished exe and use it
@@ -55,4 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" $(find . -name SwingForecast.exe) --title "Swing Forecast $GITHUB_REF_NAME" --notes "Download SwingForecast.exe and double-click it. No installation needed."
+        run: |
+          # The release already exists if it was made on the GitHub website.
+          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --title "Swing Forecast $GITHUB_REF_NAME" --notes "Download SwingForecast.exe and double-click it. No installation needed."
+          gh release upload "$GITHUB_REF_NAME" $(find . -name SwingForecast.exe) --clobber

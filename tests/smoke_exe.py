@@ -29,3 +29,4 @@ steps = json.loads(out.read_text(encoding="utf-8"))
 print(json.dumps(steps, indent=1))
 assert steps[0]["headline"] == "1.95% a day", steps[0]
 assert steps[1]["headline"].endswith("% a day"), steps[1]
+assert len(steps[2]["rows"]) == 6, steps[2]

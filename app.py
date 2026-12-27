@@ -5,7 +5,7 @@ import sys
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, ttk
+from tkinter import filedialog, simpledialog, ttk
 
 BG, CARD, INK, DIM, ACCENT, PAST = "#f6f6f4", "#ffffff", "#1f1f1e", "#6b6b68", "#534ab7", "#8a8a86"
 
@@ -21,8 +21,8 @@ class App:
         self.last = None
         root.title("Swing Forecast")
         root.configure(bg=BG)
-        root.geometry("760x680")
-        root.minsize(640, 600)
+        root.geometry("780x700")
+        root.minsize(680, 620)
         style = ttk.Style()
         style.configure("TFrame", background=BG)
         style.configure("TLabel", background=BG, foreground=INK, font=("Segoe UI", 10))
@@ -31,8 +31,12 @@ class App:
         style.configure("Head.TLabel", font=("Segoe UI", 15, "bold"))
         style.configure("TButton", font=("Segoe UI", 10), padding=6)
 
-        page = ttk.Frame(root, padding=20)
-        page.pack(fill="both", expand=True)
+        self.status = ttk.Label(root, text="", style="Dim.TLabel", padding=(20, 6))
+        self.status.pack(side="bottom", anchor="w")
+        self.tabs = ttk.Notebook(root)
+        self.tabs.pack(fill="both", expand=True)
+        page = ttk.Frame(self.tabs, padding=20)
+        self.tabs.add(page, text="  One stock  ")
         ttk.Label(page, text="How much will this stock swing?", style="Head.TLabel").pack(anchor="w")
         ttk.Label(page, text="Forecasts the size of daily moves over the next 20 trading days, not the direction.",
                   style="Dim.TLabel").pack(anchor="w", pady=(2, 14))
@@ -59,8 +63,7 @@ class App:
         self.chart = tk.Canvas(page, bg=CARD, height=240, highlightthickness=1, highlightbackground="#dddddb")
         self.chart.pack(fill="both", expand=True)
         self.chart.bind("<Configure>", lambda e: self.draw())
-        self.status = ttk.Label(page, text="", style="Dim.TLabel")
-        self.status.pack(anchor="w", pady=(10, 0))
+        self.portfolio = PortfolioTab(self)
 
         self.run("Loading the model...", self._load, lambda _: self.status.config(text="Ready."))
         root.after(80, self.poll)
@@ -99,18 +102,22 @@ class App:
             for b in self.buttons:
                 b.config(state="normal")
             if kind == "error":
-                self.clear()
-                self.headline.config(text="That didn't work")
-                self.detail.config(text=value)
                 self.status.config(text="")
+                if self.tabs.index("current") == 1:
+                    self.portfolio.fail(value)
+                else:
+                    self.clear()
+                    self.headline.config(text="That didn't work")
+                    self.detail.config(text=value)
             else:
                 self.status.config(text="Done.")
                 done(value)
         self.root.after(80, self.poll)
 
     def _load(self):
+        import portfolio
         import swing_model
-        self.sm = swing_model
+        self.sm, self.pf = swing_model, portfolio
         self.model = swing_model.load_model()
 
     def pick(self, title):
@@ -204,6 +211,100 @@ class App:
             c.create_text(m + 18, y(actual), text="Actual", anchor="w", fill="#a8401b", font=font)
 
 
+class PortfolioTab:
+    COLUMNS = (("company", "Company", 120), ("amount", "Amount", 90), ("money", "Share of money", 105),
+               ("risk", "Share of risk", 100), ("daily", "Daily swing", 90), ("range", "Likely range", 125),
+               ("even", "Even-risk split", 105))
+
+    def __init__(self, app):
+        self.app, self.result, self.amounts = app, None, {}
+        page = ttk.Frame(app.tabs, padding=20)
+        app.tabs.add(page, text="  Portfolio risk  ")
+        ttk.Label(page, text="Where is your portfolio's risk coming from?", style="Head.TLabel").pack(anchor="w")
+        ttk.Label(page, text="Choose one CSV with date, market and a column of prices for each company.",
+                  style="Dim.TLabel").pack(anchor="w", pady=(2, 12))
+        bar = ttk.Frame(page)
+        bar.pack(fill="x")
+        for text, command in (("Choose prices file", self.pick), ("Show example", self.example),
+                              ("Change amount", self.change)):
+            b = ttk.Button(bar, text=text, command=command)
+            b.pack(side="left", padx=(0, 8))
+            app.buttons.append(b)
+        self.headline = ttk.Label(page, text="", style="Big.TLabel")
+        self.headline.pack(anchor="w", pady=(12, 0))
+        self.detail = ttk.Label(page, text="", justify="left", wraplength=720)
+        self.detail.pack(anchor="w", pady=(2, 10))
+        ttk.Label(page, style="Dim.TLabel", justify="left", wraplength=720, text=(
+            "Even-risk split is a comparison, not a recommendation: it gives calmer companies a bigger share so each "
+            "carries similar risk. This model can't tell which companies will make money.")
+        ).pack(side="bottom", anchor="w", pady=(10, 0))
+        ttk.Style().configure("Treeview", rowheight=26, font=("Segoe UI", 10))
+        ttk.Style().configure("Treeview.Heading", font=("Segoe UI", 9))
+        self.table = ttk.Treeview(page, columns=[c[0] for c in self.COLUMNS], show="headings", height=8)
+        for key, title, width in self.COLUMNS:
+            side = "w" if key == "company" else "e"
+            self.table.heading(key, text=title, anchor=side)
+            self.table.column(key, width=width, anchor=side)
+        scroll = ttk.Scrollbar(page, orient="vertical", command=self.table.yview)
+        self.table.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.table.pack(fill="both", expand=True)
+        self.table.bind("<Double-1>", lambda e: self.change())
+
+    def pick(self):
+        path = self.app.pick("Choose your companies' prices")
+        if path:
+            self.load(lambda: self.app.pf.read_table(path))
+
+    def example(self):
+        self.load(lambda: self.app.pf.example_table())
+
+    def load(self, get):
+        self.app.run("Forecasting each company...", lambda: self.app.pf.analyse(self.app.model, get()), self.loaded)
+
+    def loaded(self, result):
+        self.result = result
+        self.amounts = {n: 1000.0 for n in result["forecasts"].index}
+        self.show()
+
+    def change(self):
+        chosen = self.table.selection()
+        if self.app.busy or not chosen:
+            self.app.status.config(text="Select a company in the table first.")
+            return
+        value = simpledialog.askfloat("Change amount", f"How much is held in {chosen[0]}?", minvalue=0,
+                                      initialvalue=self.amounts[chosen[0]], parent=self.app.root)
+        if value is not None:
+            self.amounts[chosen[0]] = value
+            self.show()
+
+    def fail(self, text):
+        self.result = None
+        self.table.delete(*self.table.get_children())
+        self.headline.config(text="That didn't work")
+        self.detail.config(text=text)
+
+    def show(self):
+        try:
+            t, daily = self.app.pf.split_risk(self.result, self.amounts)
+        except ValueError as error:
+            self.app.status.config(text=str(error))
+            return
+        self.table.delete(*self.table.get_children())
+        for name, r in t.sort_values("risk", ascending=False).iterrows():
+            self.table.insert("", "end", iid=name, values=(
+                name, f"{r.amount:,.0f}", f"{r.money:.0%}", f"{r.risk:.0%}", percent(r.daily),
+                f"{percent(r.low)} to {percent(r.high)}", f"{r.even:.0%}"))
+        top = t["risk"].idxmax()
+        self.headline.config(text=f"{percent(daily)} a day")
+        lines = ["Forecast typical daily swing for the whole portfolio over the next 20 trading days.",
+                 f"{top} is {t.money[top]:.0%} of the money and {t.risk[top]:.0%} of the risk.",
+                 f"From prices up to {self.result['date']:%d %B %Y}. Amounts start equal: "
+                 "double-click a company to enter yours."]
+        lines += ["Left out: " + "; ".join(self.result["skipped"])] if self.result["skipped"] else []
+        self.detail.config(text="\n".join(lines))
+
+
 def smoke(app, out, csv):
     """Drive the real window without a person: used by the build to check the .exe."""
     steps = []
@@ -214,17 +315,24 @@ def smoke(app, out, csv):
     def record():
         steps.append({"headline": app.headline.cget("text"), "detail": app.detail.cget("text")})
 
-    def finish():
+    def portfolio():
         record()
+        app.tabs.select(1)
+        app.portfolio.example()
+        wait(finish)
+
+    def finish():
+        p = app.portfolio
+        steps.append({"headline": p.headline.cget("text"), "detail": p.detail.cget("text"),
+                      "rows": [p.table.item(i, "values") for i in p.table.get_children()]})
         Path(out).write_text(json.dumps(steps, indent=1), encoding="utf-8")
-        app.example()
         wait(lambda: app.root.after(6000, app.root.destroy))
 
     def own_file():
         record()
         app.stock = csv
         app.forecast()
-        wait(finish)
+        wait(portfolio)
     wait(lambda: (app.example(), wait(own_file)))
 
 
