@@ -215,7 +215,7 @@ class Attention:
 def load_models():
     import joblib
     import lightgbm
-    M = {k: [lightgbm.Booster(model_file=str(p)) for p in sorted(MODELS.glob(k.replace(" ", "_") + "_*.txt"))]
+    M = {k: [lightgbm.Booster(model_str=p.read_text(encoding="utf-8")) for p in sorted(MODELS.glob(k.replace(" ", "_") + "_*.txt"))]
          for k in ("lambdamart", "boost", "winner specialist")}
     M["trees"] = [joblib.load(MODELS / "trees.joblib")]
     nets = np.load(MODELS / "attention.npz")
