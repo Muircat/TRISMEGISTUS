@@ -27,9 +27,9 @@ jobs:
       - name: Build the exe
         run: >
           pyinstaller --noconfirm --onefile --windowed --name SwingForecast
-          --add-data "assets;assets" --hidden-import swing_model --hidden-import portfolio
+          --add-data "assets;assets" --add-data "models;models" --collect-all lightgbm --hidden-import swing_model --hidden-import portfolio --hidden-import momentum
           --exclude-module skfolio --exclude-module matplotlib --exclude-module cvxpy
-          --exclude-module plotly --exclude-module pytest --exclude-module PIL app.py
+          --exclude-module plotly --exclude-module pytest --exclude-module PIL --exclude-module torch app.py
       - name: Open the finished exe and use it
         run: python tests/smoke_exe.py
       - uses: actions/upload-artifact@v4
@@ -40,6 +40,7 @@ jobs:
             dist/SwingForecast.exe
             dist/screenshot.png
             dist/smoke.json
+            dist/example-report.md
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

@@ -31,3 +31,5 @@ print(json.dumps(steps, indent=1))
 assert steps[0]["headline"] == "1.95% a day", steps[0]
 assert steps[1]["headline"].endswith("% a day"), steps[1]
 assert len(steps[2]["rows"]) == 6, steps[2]
+assert len(steps[3]["rows"]) == 10, steps[3]
+assert "# Momentum ranking report" in (dist / "example-report.md").read_text(encoding="utf-8")

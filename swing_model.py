@@ -9,6 +9,7 @@ It forecasts the SIZE of daily moves (volatility), never the direction.
    signals. Their average correction is added to the baseline.
 """
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -168,7 +169,9 @@ def _table(path):
     if "date" not in d.columns:
         raise ValueError(f"{Path(path).name} needs a 'date' column.")
     # Try month-first and day-first dates and keep whichever reads more rows.
-    tries = [pd.to_datetime(d["date"], errors="coerce", utc=True, dayfirst=f) for f in (False, True)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tries = [pd.to_datetime(d["date"], errors="coerce", utc=True, dayfirst=f) for f in (False, True)]
     d["date"] = min(tries, key=lambda t: t.isna().sum()).dt.tz_localize(None).dt.normalize()
     return d
 

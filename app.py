@@ -64,6 +64,7 @@ class App:
         self.chart.pack(fill="both", expand=True)
         self.chart.bind("<Configure>", lambda e: self.draw())
         self.portfolio = PortfolioTab(self)
+        self.momentum = MomentumTab(self)
 
         self.run("Loading the model...", self._load, lambda _: self.status.config(text="Ready."))
         root.after(80, self.poll)
@@ -103,8 +104,9 @@ class App:
                 b.config(state="normal")
             if kind == "error":
                 self.status.config(text="")
-                if self.tabs.index("current") == 1:
-                    self.portfolio.fail(value)
+                tab = self.tabs.index("current")
+                if tab:
+                    (self.portfolio if tab == 1 else self.momentum).fail(value)
                 else:
                     self.clear()
                     self.headline.config(text="That didn't work")
@@ -115,9 +117,10 @@ class App:
         self.root.after(80, self.poll)
 
     def _load(self):
+        import momentum
         import portfolio
         import swing_model
-        self.sm, self.pf = swing_model, portfolio
+        self.sm, self.pf, self.mo = swing_model, portfolio, momentum
         self.model = swing_model.load_model()
 
     def pick(self, title):
@@ -305,6 +308,96 @@ class PortfolioTab:
         self.detail.config(text="\n".join(lines))
 
 
+class MomentumTab:
+    COLUMNS = (("rank", "Rank", 45), ("company", "Company", 85), ("past", "Past year", 75), ("score", "Score", 60),
+               ("agree", "Models in favour", 110), ("range", "Six-month range", 125), ("why", "Main reasons", 190))
+
+    def __init__(self, app):
+        self.app, self.models, self.result = app, None, None
+        page = ttk.Frame(app.tabs, padding=20)
+        app.tabs.add(page, text="  Momentum  ")
+        ttk.Label(page, text="Which recent winners look most like past winners?", style="Head.TLabel").pack(anchor="w")
+        ttk.Label(page, text="Choose one CSV with date and a column of prices for each company. 50 or more companies is best.",
+                  style="Dim.TLabel").pack(anchor="w", pady=(2, 12))
+        bar = ttk.Frame(page)
+        bar.pack(fill="x")
+        for text, command in (("Choose prices file", self.pick), ("Show example", self.example),
+                              ("Save report (.md)", self.save)):
+            b = ttk.Button(bar, text=text, command=command)
+            b.pack(side="left", padx=(0, 8))
+            app.buttons.append(b)
+        self.headline = ttk.Label(page, text="", style="Head.TLabel")
+        self.headline.pack(anchor="w", pady=(14, 0))
+        self.detail = ttk.Label(page, text="", justify="left", wraplength=720)
+        self.detail.pack(anchor="w", pady=(2, 10))
+        ttk.Label(page, justify="left", wraplength=720, foreground="#a8401b", text=(
+            "In testing, this ranking did not reliably beat holding every company equally, and only 45% of its picks "
+            "beat the average. It's a research tool, not a list of things to buy.")
+        ).pack(side="bottom", anchor="w", pady=(10, 0))
+        self.table = ttk.Treeview(page, columns=[c[0] for c in self.COLUMNS], show="headings", height=8)
+        for key, title, width in self.COLUMNS:
+            side = "w" if key in ("company", "why") else "e"
+            self.table.heading(key, text=title, anchor=side)
+            self.table.column(key, width=width, anchor=side)
+        scroll = ttk.Scrollbar(page, orient="vertical", command=self.table.yview)
+        self.table.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.table.pack(fill="both", expand=True)
+
+    def pick(self):
+        path = self.app.pick("Choose your companies' prices")
+        if path:
+            self.load(lambda: self.app.mo.read_table(path), Path(path).name)
+
+    def example(self):
+        self.load(lambda: self.app.mo.example_table(), "Built-in example: 20 large US companies")
+
+    def load(self, get, source):
+        def work():
+            if self.models is None:
+                self.models = self.app.mo.load_models()
+            return self.app.mo.analyse(self.models, get(), source)
+        self.app.run("Scoring last year's winners...", work, self.show)
+
+    def fail(self, text):
+        self.result = None
+        self.table.delete(*self.table.get_children())
+        self.headline.config(text="That didn't work")
+        self.detail.config(text=text)
+
+    def show(self, result):
+        self.result = result
+        t, pct = result["table"], self.app.mo.pct
+        self.table.delete(*self.table.get_children())
+        for name, r in t.iterrows():
+            self.table.insert("", "end", values=(
+                f"{r['rank']:.0f}", name, pct(r["past year"]), f"{r.final:+.2f}", f"{r.agree:.0f} of 5",
+                f"{pct(r.low)} to {pct(r.high)}", ", ".join(self.app.mo.why(result, name, 2)[0]) or "nothing stands out"))
+        self.headline.config(text=f"{len(t)} winners ranked out of {int(result['data']['live'][-1].sum())} companies")
+        lines = [f"Outlook: the next six months, from prices up to {result['date']:%d %B %Y}.",
+                 "Save the report to see every score, signal and test result."]
+        if result["skipped"]:
+            lines.append(f"Left out: {len(result['skipped'])} companies. The report says why.")
+        self.detail.config(text="\n".join(lines))
+
+    def save(self):
+        if not self.result:
+            self.app.status.config(text="Rank some companies first.")
+            return
+        path = filedialog.asksaveasfilename(title="Save report", defaultextension=".md",
+                                            initialfile=f"momentum-report-{self.result['date']:%Y-%m-%d}.md",
+                                            filetypes=[("Markdown", "*.md")])
+        if path:
+            self.write(path)
+
+    def write(self, path):
+        try:
+            Path(path).write_text(self.app.mo.markdown(self.result), encoding="utf-8")
+            self.app.status.config(text=f"Saved {Path(path).name}")
+        except OSError as error:
+            self.app.status.config(text=f"Couldn't save the report: {error.strerror or error}")
+
+
 def smoke(app, out, csv):
     """Drive the real window without a person: used by the build to check the .exe."""
     steps = []
@@ -325,6 +418,16 @@ def smoke(app, out, csv):
         p = app.portfolio
         steps.append({"headline": p.headline.cget("text"), "detail": p.detail.cget("text"),
                       "rows": [p.table.item(i, "values") for i in p.table.get_children()]})
+        app.tabs.select(2)
+        app.momentum.example()
+        wait(report)
+
+    def report():
+        p = app.momentum
+        steps.append({"headline": p.headline.cget("text"), "detail": p.detail.cget("text"),
+                      "rows": [p.table.item(i, "values") for i in p.table.get_children()]})
+        if p.result:
+            p.write(Path(out).with_name("example-report.md"))
         Path(out).write_text(json.dumps(steps, indent=1), encoding="utf-8")
         wait(lambda: app.root.after(6000, app.root.destroy))
 
