@@ -1,2 +1,2 @@
-# LightGBM model files break if their line endings change.
-models/** -text
+art/** -text
+tests/*.flac -text
