@@ -122,7 +122,16 @@ Rectangle<int> Look::getTooltipBounds (const String& t, Point<int> p, Rectangle<
 
 Pictures loadPictures()
 {
-    const auto im = [] (const void* d, int n) { return ImageCache::getFromMemory (d, n); };
-    return { im (Art::base_jpg, Art::base_jpgSize), im (Art::over_png, Art::over_pngSize), im (Art::field_jpg, Art::field_jpgSize), im (Art::note_jpg, Art::note_jpgSize), im (Art::raw_jpg, Art::raw_jpgSize), im (Art::bone_jpg, Art::bone_jpgSize), im (Art::rust_jpg, Art::rust_jpgSize), im (Art::empty_png, Art::empty_pngSize), im (Art::icons_png, Art::icons_pngSize) };
+    // Your own pictures win: put any of these files in Documents/Muircat art, at the same size.
+    const auto own = File::getSpecialLocation (File::userDocumentsDirectory).getChildFile ("Muircat art");
+    const auto im = [&] (const char* name, const void* d, int n)
+    {
+        const auto built = ImageCache::getFromMemory (d, n); const auto f = own.getChildFile (name);
+        if (f.existsAsFile()) { const auto mine = ImageCache::getFromFile (f); if (mine.isValid() && mine.getBounds() == built.getBounds()) return mine; }
+        return built;
+    };
+   #define ART(n, e) im (#n "." #e, Art::n##_##e, Art::n##_##e##Size)
+    return { ART (base, jpg), ART (over, png), ART (field, jpg), ART (note, jpg), ART (raw, jpg), ART (bone, jpg), ART (rust, jpg), ART (empty, png), ART (icons, png) };
+   #undef ART
 }
 }

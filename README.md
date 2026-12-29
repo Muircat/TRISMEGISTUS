@@ -70,6 +70,10 @@ Shift while dragging makes fine moves. Alt turns snapping on or off. Ctrl and th
 - Changes of a few semitones sound most natural.
 - Heavy echo or background noise makes notes harder to find, so correct the dry vocal.
 
+## Use your own pictures
+
+Put any of `base.jpg`, `over.png`, `field.jpg`, `note.jpg`, `raw.jpg`, `bone.jpg`, `rust.jpg`, `empty.png` or `icons.png` in `Documents/Muircat art`, at the same size as the ones in `art/`. Both plugins use them the next time their window opens.
+
 ## Build it
 
 Needs CMake 3.22 and Visual Studio 2022.
