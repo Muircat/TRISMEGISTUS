@@ -30,7 +30,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "Trismigistus"; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return true; }      // the piano roll can supply the tune
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 0; }
     int getNumPrograms() override { return 1; }
@@ -46,9 +46,9 @@ private:
     void parameterChanged (const juce::String&, float) override { triggerAsyncUpdate(); }
     void handleAsyncUpdate() override;
     void setUp();
-    int preparedRange = -1; double preparedRate = 0; int preparedChannels = 0;
+    int preparedRange = -1; bool preparedAhead = false; double preparedRate = 0; int preparedChannels = 0;
     juce::SmoothedValue<float> gain;
-    std::atomic<float>*pKey, *pScale, *pSpeed, *pStrength, *pHuman, *pThroat, *pOut, *pBypass; std::array<std::atomic<float>*, 12> pNotes;
+    std::atomic<float>*pKey, *pScale, *pSpeed, *pStrength, *pSteady, *pThroat, *pOut, *pBypass; std::array<std::atomic<float>*, 12> pNotes;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LiveProcessor)
 };
 }

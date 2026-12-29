@@ -8,9 +8,14 @@ namespace
 {
 constexpr double kPi = 3.14159265358979323846;
 constexpr int kHalf = 12, kPhases = 512;
+// Chosen by scoring badly sung vocals with a known right answer: see tests/bad.py.
+constexpr float kSlide = 12, kLate = 0.15f;                    // semitones a second that count as sliding; seconds early or late for the guide
+constexpr float kChangeAhead = 40, kChangeLive = 12, kNeighbour = 30;     // reluctance to change note, and to flutter between neighbours
+constexpr float kMemory = 25, kDoubt = 0.08f, kEnough = 3, kMargin = 0.008f;      // learning how flat someone sings
+constexpr float kBreath = 0.5f, kFlicker = 0.22f, kDip = 0.8f; // what counts as singing rather than breath
 }
 
-void Tuner::prepare (double r, int ch, float lowestHz)
+void Tuner::prepare (double r, int ch, float lowestHz, float lookAhead)
 {
     rate = r; channels = std::max (1, ch);
     factor = std::max (1, (int) std::lround (rate / 22050));
@@ -22,6 +27,8 @@ void Tuner::prepare (double r, int ch, float lowestHz)
     longest = rate / lowestHz;
     plain = std::round (rate * 0.004);
     delay = (int) std::ceil (longest * 2.2) + kHalf + 16;
+    ahead = std::clamp ((int) std::lround (lookAhead * rate / hop), 0, 200); delay += ahead * hop;
+    cameFrom.assign (kFrames, {});
 
     in.assign ((size_t) channels, std::vector<float> (kRing, 0)); out = in;
     mono.assign (kRing, 0); low = slow = mono;
@@ -65,7 +72,8 @@ void Tuner::reset()
     std::fill (frames.begin(), frames.end(), Frame {}); std::fill (marks.begin(), marks.end(), Mark {});
     lowA = lowB = dcX = dcY = 0; now = slowCount = laidTo = 0; frameCount = 0; lastCount = 0; lastScore.fill (0);
     marks[0] = { -plain, false }; marks[1] = { 0, false }; markCount = 2; near = 1; nextOut = 0;
-    smooth = correction = note = 0; held = leaning = 0; voicedRun = 0;
+    pathCost.fill (0); octaveMiss.fill (0); quickPitch = 0; silentFrames = restFrames = 1000; guideOctave = 0; guideHeld.fill (false); guideCount = guideNote = 0; guideAge = 0;
+    centre = glide = note = given = 0;
 }
 
 float Tuner::read (const std::vector<float>& x, double pos) const
@@ -83,10 +91,13 @@ float Tuner::read (const std::vector<float>& x, double pos) const
 float Tuner::valueAt (double sample, float Frame::*field, bool pitchOnly) const
 {
     if (frameCount == 0) return 0;
-    const auto& newest = frameAt (frameCount - 1);
+    // The pitch is known at once; the correction only once the look-ahead has passed.
+    const auto count = pitchOnly ? frameCount : frameCount - ahead;
+    if (count <= 0) return 0;
+    const auto& newest = frameAt (count - 1);
     if (sample >= newest.centre) return newest.*field;
     const double back = (newest.centre - sample) / hop;
-    const auto i = frameCount - 1 - (int64_t) std::ceil (back);
+    const auto i = count - 1 - (int64_t) std::ceil (back);
     if (i < 0 || back > kFrames - 4) return 0;
     const auto &a = frameAt (i), &b = frameAt (i + 1);
     const float f = (float) std::clamp ((sample - a.centre) / hop, 0.0, 1.0);
@@ -120,7 +131,7 @@ void Tuner::analyse (const TuneSettings& set)
             diff[(size_t) l] = d; run += d; norm[(size_t) l] = run > 1e-12 ? (float) (d * l / run) : 1.0f;
         }
         for (int l = minLag; l < maxLag; ++l)
-            if (norm[(size_t) l] < norm[(size_t) l - 1] && norm[(size_t) l] <= norm[(size_t) l + 1] && norm[(size_t) l] < 0.6f)
+            if (norm[(size_t) l] < norm[(size_t) l - 1] && norm[(size_t) l] <= norm[(size_t) l + 1] && norm[(size_t) l] < kDip)
             {
                 const float a = diff[(size_t) l - 1], b = diff[(size_t) l], e = diff[(size_t) l + 1], q = a - 2 * b + e;
                 const float s = q > 1e-12f ? std::clamp (0.5f * (a - e) / q, -0.5f, 0.5f) : 0.0f, depth = std::max (0.0f, b - 0.25f * (a - e) * s);
@@ -135,12 +146,12 @@ void Tuner::analyse (const TuneSettings& set)
     std::array<float, kMax + 1> score {}; int best = 0;
     for (int i = 0; i <= count; ++i)
     {
-        const float own = i == 0 ? 0.70f : cand[(size_t) i - 1].strength - 0.04f * std::log2 (cand[(size_t) i - 1].lag / minLag);
+        const float own = i == 0 ? kBreath : cand[(size_t) i - 1].strength - 0.04f * std::log2 (cand[(size_t) i - 1].lag / minLag);
         float top = -1e9f;
         for (int j = 0; j <= lastCount; ++j)
         {
             float cost = 0;
-            if ((i == 0) != (j == 0)) cost = 0.16f;
+            if ((i == 0) != (j == 0)) cost = kFlicker;
             else if (i > 0) cost = 1.1f * std::abs (std::log2 (cand[(size_t) i - 1].lag / last[(size_t) j - 1].lag));
             top = std::max (top, lastScore[(size_t) j] * 0.94f - cost);
         }
@@ -151,46 +162,141 @@ void Tuner::analyse (const TuneSettings& set)
     for (int i = 0; i <= count; ++i) score[(size_t) i] -= peak;
     lastScore = score; last = cand; lastCount = count;
     if (best > 0) f.midi = (float) (69 + 12 * std::log2 (slowRate / cand[(size_t) best - 1].lag / 440));
-    retune (f, set);
+    f.guide = guideNow();
+    choose (f, set);
+}
+
+//== The tune, from the piano roll ==
+void Tuner::guideOn (int m)
+{
+    if (m < 0 || m > 127) return;
+    guideHeld[(size_t) m] = true; guideNote = m; guideAge = 0;
+}
+void Tuner::guideOff (int m)
+{
+    if (m < 0 || m > 127) return;
+    guideHeld[(size_t) m] = false;
+    if (m == guideNote) for (int i = 127; i >= 0; --i) if (guideHeld[(size_t) i]) { guideNote = i; break; }
+}
+int Tuner::guideNow()
+{
+    if (guideNote == 0) { guideShown = false; return 0; }
+    // Singers hang on after the note ends, so it lasts until the next one or a proper rest.
+    if (guideHeld[(size_t) guideNote]) guideAge = 0; else if ((guideAge += hop / rate) > 1.5) guideNote = 0;
+    guideShown = guideNote != 0;
+    return guideNote;
+}
+
+//== Some people always sing flat. Find the offset that fits their notes to the scale best ==
+void Tuner::setUsualOffset (float o) { usual = std::clamp (o, -0.9f, 0.9f); scaleKnown = false; }
+void Tuner::learnOffset (float midi, float weight, const TuneSettings& set)
+{
+    if (forget.exchange (false) || (scaleKnown.load() && set.notes != learnedOn)) { offsetMiss.fill (0); offsetHeard = 0; usual = 0; }
+    learnedOn = set.notes; scaleKnown = true;
+    int on = 0; for (bool b : set.notes) on += b;
+    if (on == 0 || on > 9) return;                                               // with nearly every note allowed there is nothing to compare with
+    const float dt = (float) (hop / rate) * weight; offsetHeard = std::min (kMemory, offsetHeard + dt);
+    int best = kOffsets / 2; float least = 1e9f;
+    for (int i = 0; i < kOffsets; ++i)
+    {
+        const float o = (float) (i - kOffsets / 2) * 0.1f, p = midi - o; float d = 9;
+        for (int n = (int) p - 3; n <= (int) p + 4; ++n) if (set.notes[(size_t) (((n % 12) + 12) % 12)]) d = std::min (d, std::abs (p - (float) n));
+        auto& m = offsetMiss[(size_t) i]; m += dt / std::max (dt, offsetHeard) * (d * d - m);
+        const float cost = m + kDoubt * o * o; if (cost < least) { least = cost; best = i; }
+    }
+    const float o = (float) (best - kOffsets / 2) * 0.1f, now2 = usual.load(); const int current = std::clamp ((int) std::lround (now2 * 10) + kOffsets / 2, 0, kOffsets - 1);
+    if (offsetHeard > kEnough && std::abs (o - now2) > 0.01f && offsetMiss[(size_t) current] + kDoubt * now2 * now2 > least + kMargin) usual = o;
+}
+
+//== Which note was meant ==
+void Tuner::choose (Frame& f, const TuneSettings& set)
+{
+    const float dt = (float) (hop / rate);
+    auto& back = cameFrom[(size_t) (frameCount & (kFrames - 1))];
+    for (int i = 0; i < kNotes; ++i) back[(size_t) i] = (uint8_t) i;
+    if (f.midi > 0)
+    {
+        if (silentFrames * dt > 0.06f) { for (auto& c : pathCost) c *= 0.25f; quickPitch = f.midi; }             // a new phrase owes little to the last note
+        silentFrames = 0;
+        const float before = quickPitch; quickPitch += (1 - std::exp (-dt / 0.012f)) * (f.midi - quickPitch);
+        // Slides say little about which note is meant; settled singing says a lot.
+        const float speed = std::abs (quickPitch - before) / dt, trust = 1 / (1 + (speed / kSlide) * (speed / kSlide));
+
+        // Notes the piano roll allows about now, early or late by a little.
+        std::array<int, 16> guides {}; int guideTotal = 0; const int late = (int) (kLate / dt);
+        const auto offer = [&] (int g) { if (g == 0) return; for (int i = 0; i < guideTotal; ++i) if (guides[(size_t) i] == g) return; if (guideTotal < 16) guides[(size_t) guideTotal++] = g; };
+        offer (f.guide); if (f.guide != 0) for (int64_t i = std::max<int64_t> (0, frameCount - late); i < frameCount; ++i) offer (frameAt (i).guide);
+        if (guideTotal > 0)
+        {   // someone singing an octave under the tune stays there
+            int best = 0;
+            for (int o = 0; o < 5; ++o) { auto& miss = octaveMiss[(size_t) o]; miss += dt / 2.0f * (std::min (12.0f, std::abs (f.midi - (float) (f.guide + 12 * (o - 2)))) - miss); if (miss < octaveMiss[(size_t) best]) best = o; }
+            if (octaveMiss[(size_t) best] < octaveMiss[(size_t) (guideOctave + 2)] - 1.5f) guideOctave = best - 2;
+        }
+        if (guideTotal == 0) learnOffset (f.midi, trust, set);
+        const float meant = guideTotal > 0 ? f.midi : f.midi - usual.load();
+        const float changing = ahead > 0 ? kChangeAhead : kChangeLive, beside = ahead > 0 ? kChangeAhead : kNeighbour;
+        const auto was = pathCost;
+        int cheapest = 0; for (int i = 1; i < kNotes; ++i) if (was[(size_t) i] < was[(size_t) cheapest]) cheapest = i;
+        float least = 1e9f;
+        for (int i = 0; i < kNotes; ++i)
+        {
+            const int n = i + kLowNote; float& c = pathCost[(size_t) i];
+            const auto from = [&] (int j, float cost) { if (j >= 0 && j < kNotes && was[(size_t) j] + cost < c) { c = was[(size_t) j] + cost; back[(size_t) i] = (uint8_t) j; } };
+            from (cheapest, std::abs (cheapest - i) == 1 ? beside : changing); from (i - 1, beside); from (i + 1, beside);
+            bool on = false;
+            if (guideTotal > 0) { for (int g = 0; g < guideTotal; ++g) on = on || guides[(size_t) g] + 12 * guideOctave == n; }
+            else on = set.notes[(size_t) (n % 12)];
+            const float d = std::abs (meant - (float) n);
+            // Without a guide nobody is pulled more than a few semitones, however briefly.
+            const float miss = guideTotal > 0 ? trust * std::min (30.0f, d * d) : d > 3.2f ? 9.0f + d : trust * d * d;
+            c += miss * dt * 400 + (on ? 0.0f : 1000.0f);
+            least = std::min (least, c);
+        }
+        for (auto& c : pathCost) c = std::min (c - least, 4000.0f);
+    }
+    else ++silentFrames;
+
     frames[(size_t) (frameCount & (kFrames - 1))] = f; ++frameCount;
+
+    // Trace the best path back to the moment about to be heard.
+    const int64_t due = frameCount - 1 - ahead;
+    if (due < 0) return;
+    int state = 0; for (int i = 1; i < kNotes; ++i) if (pathCost[(size_t) i] < pathCost[(size_t) state]) state = i;
+    for (int64_t i = frameCount - 1; i > due; --i) state = cameFrom[(size_t) (i & (kFrames - 1))][(size_t) state];
+    auto& g = frames[(size_t) (due & (kFrames - 1))];
+    retune (g, state, set);
 
     const auto w = pushed.load (std::memory_order_relaxed);
     if (w - popped.load (std::memory_order_acquire) < points.size())
     {
-        points[w % points.size()] = { f.midi, f.midi > 0 ? f.midi + f.shift : 0, f.target, f.level };
+        points[w % points.size()] = { g.midi, g.midi > 0 ? g.midi + g.shift : 0, g.target, g.level, g.guide != 0 ? (float) (g.guide + 12 * guideOctave) : 0 };
         pushed.store (w + 1, std::memory_order_release);
     }
 }
 
-//== Which note, and how quickly to get there ==
-void Tuner::retune (Frame& f, const TuneSettings& set)
+//== How to get there ==
+void Tuner::retune (Frame& f, int state, const TuneSettings& set)
 {
     const float dt = (float) (hop / rate);
-    if (f.midi <= 0) { voicedRun = 0; return; }
-    if (voicedRun++ == 0 || std::abs (f.midi - smooth) > 7) { smooth = f.midi; if (voicedRun == 1) { correction = 0; note = 0; held = 0; leaning = 0; } }
+    if (f.midi <= 0) { ++restFrames; f.shift = f.target = 0; return; }
+    bool any = f.guide != 0; for (bool b : set.notes) any = any || b;
+    if (! any) { note = 0; f.shift = f.target = 0; return; }                        // every note is switched off
 
-    // Judge the note from a steadied pitch; a slow setting listens longer, so vibrato can't flip it.
-    const float steady = std::clamp (0.006f + set.speedMs * 0.0006f, 0.006f, 0.07f);
-    smooth += (1 - std::exp (-dt / steady)) * (f.midi - smooth);
-    float want = 0, gap = 100;
-    for (int n = (int) smooth - 12; n <= (int) smooth + 13; ++n)
-        if (set.notes[(size_t) (((n % 12) + 12) % 12)] && std::abs (n - smooth) < gap) { gap = std::abs (n - smooth); want = (float) n; }
-    if (gap > 99) { note = 0; correction = 0; return; }                            // every note is switched off
-    const bool allowed = note > 0 && set.notes[(size_t) ((((int) note % 12) + 12) % 12)];
-    // Clearly arrived at another note: switch at once. Merely leaning towards it: wait out a swing of vibrato.
-    const float travelled = want != note ? (smooth - note) / (want - note) : 0;
-    // Where the scale skips a note there is more room, so it can decide sooner.
-    const float arrived = 0.5f + 0.32f / std::max (1.0f, std::abs (want - note));
-    leaning = travelled > 0.56f ? leaning + dt : 0;
-    if (! allowed || travelled > arrived || leaning > 0.085f) { if (want != note) held = 0; note = want; leaning = 0; }
-    held += dt;
-
-    float tau = set.speedMs / 1000;
-    if (set.humanise > 0) tau += set.humanise * 0.35f * (float) std::clamp ((held - 0.12) / 0.35, 0.0, 1.0);
-    const float aim = (note - f.midi) * set.strength;
-    correction += (tau < 0.0005f ? 1.0f : 1 - std::exp (-dt / tau)) * (aim - correction);
-    f.shift = correction; f.target = note;
-    if (f.level > -45) { auto& c = chroma[(size_t) ((((int) std::lround (smooth) % 12) + 12) % 12)]; c.store (c.load (std::memory_order_relaxed) + dt, std::memory_order_relaxed); }
+    const float want = (float) (state + kLowNote), tau = set.speedMs / 3000;              // all but there in the time shown
+    const auto ease = [dt] (float t) { return t < 0.0005f ? 1.0f : 1 - std::exp (-dt / t); };
+    if (restFrames * dt > 0.03f || note <= 0)
+    {   // a fresh start: a slow setting lets a little of the scoop through
+        centre = f.midi; glide = want + std::clamp (f.midi - want, -1.0f, 1.0f) * std::min (1.0f, tau / 0.03f);
+    }
+    else if (want != note) { centre = f.midi; glide = given; }                     // carry on from the pitch just heard
+    restFrames = 0; note = want;
+    centre += ease (0.09f) * (f.midi - centre);
+    glide += ease (tau) * (note - glide);
+    // What is left of the singer: movement around their own centre, never their tuning.
+    const float life = std::clamp (f.midi - centre, -0.8f, 0.8f) * (1 - set.steady);
+    given = glide + life;
+    f.shift = (given - f.midi) * set.strength; f.target = note;
+    if (f.level > -45) { auto& c = chroma[(size_t) ((((int) std::lround (f.midi) % 12) + 12) % 12)]; c.store (c.load (std::memory_order_relaxed) + dt, std::memory_order_relaxed); }
 }
 
 //== One mark per vocal-cord pulse, placed as the sound arrives ==
@@ -333,7 +439,7 @@ bool Tuner::pop (TunePoint& p)
     p = points[r % points.size()]; popped.store (r + 1, std::memory_order_release); return true;
 }
 std::array<float, 12> Tuner::heardNotes() const { std::array<float, 12> a; for (size_t i = 0; i < 12; ++i) a[i] = chroma[i].load(); return a; }
-void Tuner::forgetNotes() { for (auto& c : chroma) c = 0; }
+void Tuner::forgetNotes() { for (auto& c : chroma) c = 0; forget = true; }
 
 KeyGuess guessKey (const std::array<float, 12>& s)
 {

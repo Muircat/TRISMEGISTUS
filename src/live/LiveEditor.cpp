@@ -57,6 +57,14 @@ void LiveRoll::paint (Graphics& g)
         const auto xOf = [&] (size_t i) { return right - (float) (past.size() - 1 - i) * px; };
         if (heard)
         {
+            // The tune from the piano roll, as empty boxes to sing into.
+            for (size_t i = 0; i < past.size();)
+            {
+                if (past[i].guide <= 0) { ++i; continue; }
+                size_t j = i; while (j + 1 < past.size() && approximatelyEqual (past[j + 1].guide, past[i].guide)) ++j;
+                const Rectangle<float> r (xOf (i), yOf (past[i].guide + 0.5), xOf (j) + px - xOf (i), h);
+                g.setColour (sky.withAlpha (0.2f)); g.fillRect (r); g.setColour (sky.withAlpha (0.7f)); g.drawRect (r, 1.f); i = j + 1;
+            }
             for (size_t i = 0; i < past.size();)
             {   // one strip of meat per note held
                 if (past[i].target <= 0) { ++i; continue; }
@@ -133,17 +141,20 @@ public:
         g.drawImage (ed.pics.base, getLocalBounds().toFloat()); Look::raised (g, getLocalBounds(), false, false);
         g.setGradientFill (ColourGradient (navy, 4, 0, sky, 900, 0, false)); g.fillRect (4, 4, 912, 22); g.setOpacity (1); g.drawImage (ed.pics.icons, 7, 6, 18, 18, 0, 0, 96, 96);
         g.setFont (ed.look.letter (24)); g.setColour (light); g.drawText ("Trismigistus", 31, 3, 860, 22, Justification::centredLeft, true);
-        for (int x : { 246, 486 }) { g.setColour (shade); g.fillRect (x, 35, 1, 72); g.setColour (light); g.fillRect (x + 1, 35, 1, 72); }
-        const auto f = ed.look.letter (24); g.setColour (ink); g.setFont (ed.look.letter (22)); g.drawText ("Style", 12, 29, 200, 22, Justification::centredLeft, false); g.drawText ("Voice", 256, 29, 200, 22, Justification::centredLeft, false);
+        for (int x : { 246, 486, 652 }) { g.setColour (shade); g.fillRect (x, 35, 1, 72); g.setColour (light); g.fillRect (x + 1, 35, 1, 72); }
+        const auto f = ed.look.letter (24); g.setColour (ink); g.setFont (ed.look.letter (22)); g.drawText ("Style", 12, 29, 200, 22, Justification::centredLeft, false); g.drawText ("Voice", 256, 29, 200, 22, Justification::centredLeft, false); g.drawText ("Use", 500, 29, 150, 22, Justification::centredLeft, false);
         Look::sunken (g, ed.roll->getBounds().expanded (2)); Look::group (g, { 942, 154, 226, 112 }, "Scale", f); Look::group (g, { 942, 270, 226, 244 }, "Tuning", f);
-        g.setFont (Look::plain (12)); g.setColour (ink); g.drawText ("Click the bone keys to pick notes", 954, 235, 206, 22, Justification::centredLeft, false);
+        const bool roll = ed.proc.tuner.guided(), all = ! roll && ed.scaleBox.getSelectedId() == 1;
+        g.setFont (Look::plain (12, all)); g.setColour (all ? Colour (0xffb00010) : ink); g.drawText (roll ? "Following your piano roll" : all ? "Set the key to fix bad singing" : "Click the bone keys to pick notes", 954, 235, 206, 22, Justification::centredLeft, false);
         struct Row { const char* n; const Slider* s; String v; }; const auto pc = [] (double v) { return String (roundToInt (v)) + "%"; }; const auto sg = [] (double v, const char* u) { return (v > 0.04 ? "+" : "") + String (v, 1) + u; };
-        const Row rows[] { { "Speed", &ed.speed, ed.speed.getValue() < 0.5 ? String ("instant") : String (roundToInt (ed.speed.getValue())) + " ms" }, { "Strength", &ed.strength, pc (ed.strength.getValue()) }, { "Humanise", &ed.human, pc (ed.human.getValue()) }, { "Throat", &ed.throat, sg (ed.throat.getValue(), " st") }, { "Loudness", &ed.loud, sg (ed.loud.getValue(), " dB") } };
+        const Row rows[] { { "Speed", &ed.speed, ed.speed.getValue() < 0.5 ? String ("instant") : String (roundToInt (ed.speed.getValue())) + " ms" }, { "Strength", &ed.strength, pc (ed.strength.getValue()) }, { "Steady", &ed.steady, pc (ed.steady.getValue()) }, { "Throat", &ed.throat, sg (ed.throat.getValue(), " st") }, { "Loudness", &ed.loud, sg (ed.loud.getValue(), " dB") } };
         for (auto& r : rows) { const int y = r.s->getY() - 17; g.setColour (ink); g.setFont (ed.look.letter (22)); g.drawText (r.n, 954, y, 130, 20, Justification::centredLeft, false); g.setFont (Look::plain (12)); g.drawText (r.v, 1088, y + 1, 70, 18, Justification::centredRight, false); }
         const Rectangle<int> panes[] { { 6, 714, 470, 21 }, { 479, 714, 208, 21 }, { 690, 714, 240, 21 } };
         for (auto& p : panes) { g.setColour (face.withAlpha (0.93f)); g.fillRect (p); g.setColour (shade); g.fillRect (p.getX(), p.getY(), p.getWidth(), 1); g.fillRect (p.getX(), p.getY(), 1, p.getHeight()); g.setColour (light); g.fillRect (p.getX(), p.getBottom() - 1, p.getWidth(), 1); g.fillRect (p.getRight() - 1, p.getY(), 1, p.getHeight()); }
         const auto n = ed.roll->newest(); g.setFont (Look::plain (12)); g.setColour (ink); String t = ed.message.isNotEmpty() ? ed.message : ed.hintText;
         if (t.isEmpty() && n.sung > 0) t = "Sung " + noteName (n.sung) + "  " + cents (n.sung) + (n.target > 0 ? ",  tuned to " + noteName (n.target) : String());
+        const int usual = roundToInt (ed.proc.tuner.usualOffset() * 100);
+        if (! roll && t.isNotEmpty() && ed.message.isEmpty() && ed.hintText.isEmpty() && std::abs (usual) >= 20) t << ".  Usually " << std::abs (usual) << " cents " << (usual < 0 ? "flat" : "sharp");
         g.drawText (t, panes[0].reduced (6, 0), Justification::centredLeft, true); g.drawText (ed.bypassB.getToggleState() ? "Bypassed" : "Dashed: sung.  Bone: tuned.", panes[1].reduced (6, 0), Justification::centredLeft, true); g.drawText ("Delay " + String (roundToInt (ed.proc.delayMs())) + " ms", panes[2].reduced (6, 0), Justification::centredLeft, true);
     }
 private:
@@ -164,13 +175,15 @@ LiveEditor::LiveEditor (LiveProcessor& p) : AudioProcessorEditor (p), proc (p)
     roll = std::make_unique<LiveRoll> (proc, pics, look); desk = std::make_unique<Desk> (*this); crawl = std::make_unique<Crawl> (pics); addAndMakeVisible (*desk); desk->setSize (W, H);
     struct Def { const char* name; const char* tip; int x, icon; std::function<void()> go; };
     const Def defs[] {
-        { "Natural", "Gentle. Keeps vibrato and slides, and most people won't notice it.", 8, 5, [this] { preset (80, 85, 40); } },
-        { "Tight", "Clearly in tune, like a modern pop vocal.", 86, 3, [this] { preset (20, 100, 20); } },
-        { "Robot", "Snaps straight to each note.", 164, 6, [this] { preset (0, 100, 0); } },
+        { "Natural", "Gentle. Keeps vibrato and slides, and most people won't notice it.", 8, 5, [this] { preset (60, 90, 35); } },
+        { "Tight", "Clearly in tune, like a modern pop vocal.", 86, 3, [this] { preset (15, 100, 90); } },
+        { "Robot", "Snaps straight to each note.", 164, 6, [this] { preset (0, 100, 100); } },
         { "Low", "For deep voices. Adds about 30 ms of delay.", 252, 2, [this] { proc.set ("range", 0); } },
-        { "Middle", "For most voices. Adds about 23 ms of delay.", 330, 1, [this] { proc.set ("range", 1); } },
+        { "Middle", "For most voices. Adds about 26 ms of delay.", 330, 1, [this] { proc.set ("range", 1); } },
         { "High", "For high voices that stay above E4. Adds about 14 ms of delay.", 408, 0, [this] { proc.set ("range", 2); } },
-        { "Hold", "Freeze the picture. The sound carries on.", 496, 7, [this] { roll->hold = ! roll->hold; } } };
+        { "Live", "For singing into. Almost no delay.", 496, 7, [this] { proc.set ("use", 0); } },
+        { "Playback", "For vocals already recorded. Looks 0.3 seconds ahead, so it picks notes better. FL Studio lines the song up again.", 574, 4, [this] { proc.set ("use", 1); } },
+        { "Hold", "Freeze the picture. The sound carries on.", 662, 8, [this] { roll->hold = ! roll->hold; } } };
     for (auto& d : defs) { auto b = std::make_unique<IconButton> (d.name, pics, look, d.icon); b->setTooltip (d.tip); b->onClick = d.go; b->setWantsKeyboardFocus (false); b->setBounds (d.x, 55, 76, 56); desk->addAndMakeVisible (*b); tools.push_back (std::move (b)); }
     desk->addAndMakeVisible (*roll); roll->setBounds (8, 119, 922, 589); roll->hint = [this] (String s) { if (s != hintText) { hintText = s; desk->repaint (0, 712, W, 28); } };
 
@@ -178,7 +191,7 @@ LiveEditor::LiveEditor (LiveProcessor& p) : AudioProcessorEditor (p), proc (p)
     keyBox.setBounds (954, 177, 202, 25); scaleBox.setBounds (954, 206, 202, 25); keyBox.setTooltip ("The song's key"); scaleBox.setTooltip ("Only notes in this scale are used. They have a red dot on the keys.");
     boxLinks.push_back (std::make_unique<BoxLink> (proc.params, "key", keyBox)); boxLinks.push_back (std::make_unique<BoxLink> (proc.params, "scale", scaleBox));
     struct Knob { Slider* s; const char* id; const char* tip; };
-    const Knob knobs[] { { &speed, "speed", "How quickly it reaches the note. Instant is the robot sound; slower keeps more of the singer." }, { &strength, "strength", "How far each note is moved. Lower leaves some of the original tuning." }, { &human, "humanise", "Eases off on long notes, so they keep their natural movement." }, { &throat, "throat", "Makes the voice sound bigger or smaller without changing its pitch." }, { &loud, "output", "Output volume" } };
+    const Knob knobs[] { { &speed, "speed", "How quickly it reaches the note. Instant is the robot sound; slower keeps more of the singer." }, { &strength, "strength", "How far each note is moved. Lower leaves some of the original tuning." }, { &steady, "steady", "Irons out wobble, drift and vibrato. Lower keeps more of the singer." }, { &throat, "throat", "Makes the voice sound bigger or smaller without changing its pitch." }, { &loud, "output", "Output volume" } };
     int y = 307;
     for (auto& k : knobs) { auto& s = *k.s; s.setSliderStyle (Slider::LinearHorizontal); s.setTextBoxStyle (Slider::NoTextBox, true, 0, 0); s.setTooltip (k.tip); s.setWantsKeyboardFocus (false); desk->addAndMakeVisible (s); s.setBounds (952, y, 206, 26); y += 43; sliderLinks.push_back (std::make_unique<SliderLink> (proc.params, k.id, s)); auto* q = proc.params.getParameter (k.id); s.setDoubleClickReturnValue (true, q->convertFrom0to1 (q->getDefaultValue())); s.onValueChange = [this] { desk->repaint (936, 268, 240, 250); }; }
     for (auto* b : { &findB, &bypassB }) { desk->addAndMakeVisible (b); b->setWantsKeyboardFocus (false); }
@@ -190,7 +203,7 @@ LiveEditor::LiveEditor (LiveProcessor& p) : AudioProcessorEditor (p), proc (p)
 }
 LiveEditor::~LiveEditor() { sliderLinks.clear(); boxLinks.clear(); bypassLink.reset(); tips.setLookAndFeel (nullptr); setLookAndFeel (nullptr); }
 void LiveEditor::resized() { if (desk) desk->setTransform (AffineTransform::scale ((float) getWidth() / W, (float) getHeight() / H)); proc.editorWidth = getWidth(); }
-void LiveEditor::preset (float a, float b, float c) { proc.set ("speed", a); proc.set ("strength", b); proc.set ("humanise", c); }
+void LiveEditor::preset (float a, float b, float c) { proc.set ("speed", a); proc.set ("strength", b); proc.set ("steady", c); }
 void LiveEditor::findKey()
 {
     const auto h = proc.tuner.heardNotes(); float total = 0; for (float v : h) total += v;
@@ -205,10 +218,10 @@ void LiveEditor::findKey()
 void LiveEditor::timerCallback()
 {
     roll->tick();
-    const float a = proc.get ("speed"), b = proc.get ("strength"), c = proc.get ("humanise"); const int r = (int) proc.get ("range"); const auto is = [&] (float x, float y, float z) { return std::abs (a - x) < 0.5f && std::abs (b - y) < 0.5f && std::abs (c - z) < 0.5f; };
-    const bool on[] { is (80, 85, 40), is (20, 100, 20), is (0, 100, 0), r == 0, r == 1, r == 2, roll->hold };
+    const float a = proc.get ("speed"), b = proc.get ("strength"), c = proc.get ("steady"), ahead = proc.get ("use"); const int r = (int) proc.get ("range"); const auto is = [&] (float x, float y, float z) { return std::abs (a - x) < 0.5f && std::abs (b - y) < 0.5f && std::abs (c - z) < 0.5f; };
+    const bool on[] { is (60, 90, 35), is (15, 100, 90), is (0, 100, 100), r == 0, r == 1, r == 2, ahead < 0.5f, ahead > 0.5f, roll->hold };
     for (size_t i = 0; i < tools.size(); ++i) if (tools[i]->getToggleState() != on[i]) tools[i]->setToggleState (on[i], dontSendNotification);
     if (messageUntil != 0 && Time::getMillisecondCounter() > messageUntil) { message.clear(); messageUntil = 0; }
-    desk->repaint (0, 712, 936, 28);
+    desk->repaint (0, 712, 936, 28); desk->repaint (950, 233, 212, 26);
 }
 }

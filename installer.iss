@@ -5,7 +5,7 @@
 
 [Setup]
 AppName={#Name}
-AppVersion=1.0.0
+AppVersion=1.1.0
 AppPublisher=Muircat
 DefaultDirName={commoncf64}\VST3
 DisableDirPage=yes

@@ -1,5 +1,5 @@
 cmake_minimum_required (VERSION 3.22)
-project (Azoth VERSION 1.0.0 LANGUAGES C CXX)
+project (Azoth VERSION 1.1.0 LANGUAGES C CXX)
 set (CMAKE_CXX_STANDARD 17)
 set (CMAKE_CXX_STANDARD_REQUIRED ON)
 set (CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
@@ -49,6 +49,7 @@ juce_add_plugin (Trismigistus
     FORMATS VST3 Standalone
     VST3_CATEGORIES Fx "Pitch Shift"
     IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT TRUE
     MICROPHONE_PERMISSION_ENABLED TRUE
     COPY_PLUGIN_AFTER_BUILD FALSE)
 juce_generate_juce_header (Trismigistus)

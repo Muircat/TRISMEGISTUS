@@ -22,11 +22,22 @@ Two vocal tuning plugins for FL Studio on Windows (VST3).
 |---|---|
 | Speed | How quickly it reaches the note. Instant is the robot sound |
 | Strength | How far each note is moved |
-| Humanise | Eases off on long notes, so they keep their movement |
+| Steady | Irons out wobble, drift and vibrato. Lower keeps more of the singer |
 | Throat | A bigger or smaller voice at the same pitch |
 | Loudness | Output volume |
 
-The delay is about 30 ms on Low, 23 ms on Middle and 14 ms on High. FL Studio lines playback up by itself, but you will notice it if you listen to yourself through the plugin while recording. Every control except the voice range can be automated.
+### Very bad singing
+
+When a note is sung nearer to the wrong note than the right one, no autotune can tell what was meant from the voice alone. Two things fix that:
+
+- **Set the key.** On Chromatic, every wrong note counts as right.
+- **Give it the tune.** Add a **MIDI Out** channel in FL Studio and set its port to any number, such as 5. At the top of the Trismigistus window, open the wrapper options, then the **Settings** tab, and set **Input port** to the same number. Draw the tune in the MIDI Out channel's piano roll. It now follows those notes, in whichever octave the singer is in, and forgives notes that start a little early or late.
+
+Use **Playback** for recorded vocals. It listens 0.3 seconds ahead, so it chooses notes better. Use **Live** to sing through it.
+
+If someone always sings flat or sharp, it learns by how much within a few seconds and allows for it.
+
+In Live, the delay is about 30 ms on Low, 26 ms on Middle and 14 ms on High. FL Studio lines playback up by itself, but you will notice it if you listen to yourself through the plugin while recording. Every control except Voice and Use can be automated.
 
 ## Azoth
 

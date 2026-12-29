@@ -7,6 +7,6 @@ for nm,(x,c,low) in V.items():
     if c is not None:
         k=(np.arange(len(p))+1)*i['hop'];off=None
         ref=praat(x);best=min(((np.median(np.abs((p[:,0]-np.interp(k-s,np.arange(len(ref))*.005,ref))[(p[:,0]>0)&(np.interp(k-s,np.arange(len(ref))*.005,ref)>40)])),s) for s in np.arange(0,.05,.001)));s=best[1];t=np.interp(k-s,np.arange(len(c))*.005,c);v=(p[:,0]>0)&(t>40);q=(p[:,0]-t)[v]*100;print('   follows: lag ms',round(s*1000),'found %.1f%%'%(100*v.sum()/(t>40).sum()),'octave slips %.2f%%'%(100*(np.abs(q)>600).mean()),'median err',round(np.median(np.abs(q)),1),'within 50c %.1f%%'%(100*(np.abs(q)<50).mean()))
-    for name,kw in(('robot',dict(speed=0)),('tight',dict(speed=20,human=.2)),('natural',dict(speed=80,strength=.85,human=.4))):
+    for name,kw in(('robot',dict(speed=0)),('tight',dict(speed=15,steady=.9)),('natural',dict(speed=60,strength=.9,steady=.3))):
         y,i,p=live(x,low,**kw);o=praat(y);a=praat(x);n=min(len(o),len(a));sh=int(round(d/SR/.005));o=o[sh:];n=min(len(o),len(a));o,a=o[:n],a[:n];v=(o>0)&(a>0);ct=(o-np.round(o))[v]*100;ci=(a-np.round(a))[v]*100
         yy=y[d:];print('  ',name.ljust(8),'off-note before %.1f after %.1f cents (median)'%(np.median(np.abs(ci)),np.median(np.abs(ct))),'within 10c %.0f%%'%((np.abs(ct)<10).mean()*100),'hnr %.1f->%.1f'%(hnr(x),hnr(yy)),'level %.2f dB'%(20*np.log10(yy.std()/x[:len(yy)].std())),'octave slips %.2f%%'%(100*(np.abs(o-a)[v]>6).mean()),'peak jump %.3f vs %.3f'%(np.abs(np.diff(y)).max(),np.abs(np.diff(x)).max()))

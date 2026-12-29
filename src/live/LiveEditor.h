@@ -37,7 +37,7 @@ public:
 private:
     class Desk; class Crawl;
     void timerCallback() override;
-    void preset (float speed, float strength, float human);
+    void preset (float speed, float strength, float steady);
     void findKey();
     using SliderLink = juce::AudioProcessorValueTreeState::SliderAttachment; using BoxLink = juce::AudioProcessorValueTreeState::ComboBoxAttachment; using ButtonLink = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
@@ -45,7 +45,7 @@ private:
     std::unique_ptr<Desk> desk; std::unique_ptr<Crawl> crawl; std::unique_ptr<LiveRoll> roll;
     std::vector<std::unique_ptr<IconButton>> tools;
     juce::ComboBox keyBox, scaleBox; juce::TextButton findB { "Find key" }, bypassB { "Bypass" };
-    juce::Slider speed, strength, human, throat, loud;
+    juce::Slider speed, strength, steady, throat, loud;
     juce::TooltipWindow tips { nullptr, 600 };
     std::vector<std::unique_ptr<SliderLink>> sliderLinks; std::vector<std::unique_ptr<BoxLink>> boxLinks; std::unique_ptr<ButtonLink> bypassLink;
     juce::String hintText, message; juce::uint32 messageUntil = 0;

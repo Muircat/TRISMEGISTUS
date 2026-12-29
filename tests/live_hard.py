@@ -4,10 +4,10 @@ def flips(p):
 print('SITTING BETWEEN TWO NOTES (note changes in 4 s; ideal 0 or 1)')
 n=800;k=np.arange(n)*.005
 for vib in(0,.15,.3,.5):
-    c=60.5+.05*np.sin(2*np.pi*.6*k)+vib*np.sin(2*np.pi*5.5*k);x=synth(c);print('  vibrato',vib,{m:flips(live(x,speed=s)[2]) for m,s in(('robot',0),('tight',20),('natural',80))})
+    c=60.5+.05*np.sin(2*np.pi*.6*k)+vib*np.sin(2*np.pi*5.5*k);x=synth(c);print('  vibrato',vib,{m:flips(live(x,speed=s,steady=.3 if s>50 else 1)[2]) for m,s in(('robot',0),('tight',20),('natural',80))})
 print('CENTRED NOTE WITH VIBRATO (ideal 0)');
 for vib in(.3,.6,.9):
-    x=synth(60.1+vib*np.sin(2*np.pi*5.5*k));y,i,p=live(x,speed=80,human=.4);o=praat(y)[60:-60];print('  vibrato',vib,'flips',{s:flips(live(x,speed=s)[2]) for s in(0,20,80)},'natural keeps vibrato %.2f of %.2f'%(np.ptp(o[o>0])/2,vib))
+    x=synth(60.1+vib*np.sin(2*np.pi*5.5*k));y,i,p=live(x,speed=80,steady=.3);o=praat(y)[60:-60];print('  vibrato',vib,'flips',{s:flips(live(x,speed=s)[2]) for s in(0,20,80)},'natural keeps vibrato %.2f of %.2f'%(np.ptp(o[o>0])/2,vib))
 print('NOTE CHANGES: ms to settle within 15 cents after a sung jump of 4.3 semitones')
 x=synth(np.r_[np.full(200,57.2),np.full(200,61.5-.2)])
 for s in(0,20,80,200):
