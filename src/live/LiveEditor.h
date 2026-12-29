@@ -22,7 +22,7 @@ public:
 private:
     static constexpr int keysW = 54;
     LiveProcessor& proc; Pictures& pics; Look& look;
-    std::deque<TunePoint> past; bool heard = false; double silent = 0, top = 76, aim = 76;
+    std::deque<TunePoint> past; std::array<bool, 12> shown {}; bool heard = false; double silent = 0, top = 76, aim = 76;
     static constexpr double perSemi = 32, seconds = 6;
 };
 

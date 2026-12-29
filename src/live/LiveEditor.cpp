@@ -29,6 +29,7 @@ void LiveRoll::tick()
         }
     }
     if (std::abs (aim - top) > 0.01) { top += (aim - top) * 0.18; any = true; }
+    if (const auto now = proc.allowedNotes(); now != shown) { shown = now; any = true; }       // the scale changed, perhaps while stopped
     if (any || ! heard) repaint();
 }
 void LiveRoll::mouseMove (const MouseEvent& e)
