@@ -1,5 +1,10 @@
+; One script, one installer per plugin:  ISCC /DName=Trismigistus installer.iss
+#ifndef Name
+  #define Name "Azoth"
+#endif
+
 [Setup]
-AppName=Azoth
+AppName={#Name}
 AppVersion=1.0.0
 AppPublisher=Muircat
 DefaultDirName={commoncf64}\VST3
@@ -8,16 +13,16 @@ DisableProgramGroupPage=yes
 CreateAppDir=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-OutputBaseFilename=Azoth-Setup
+OutputBaseFilename={#Name}-Setup
 OutputDir=dist
 Compression=lzma2
 SolidCompression=yes
 LicenseFile=LICENSE
-UninstallDisplayName=Azoth (VST3)
-UninstallFilesDir={autopf}\Azoth
+UninstallDisplayName={#Name} (VST3)
+UninstallFilesDir={autopf}\{#Name}
 
 [Files]
-Source: "dist\Azoth.vst3\*"; DestDir: "{commoncf64}\VST3\Azoth.vst3"; Flags: recursesubdirs ignoreversion
+Source: "dist\{#Name}.vst3\*"; DestDir: "{commoncf64}\VST3\{#Name}.vst3"; Flags: recursesubdirs ignoreversion
 
 [Messages]
-FinishedLabel=Azoth is installed. In FL Studio, open the Plugin Manager and choose Find installed plugins.
+FinishedLabel={#Name} is installed. In FL Studio, open the Plugin Manager and choose Find installed plugins.

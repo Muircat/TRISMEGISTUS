@@ -1,5 +1,6 @@
 #pragma once
 #include "Engine.h"
+#include "Scales.h"
 #include <JuceHeader.h>
 #include <memory>
 
@@ -119,9 +120,4 @@ private:
     JUCE_DECLARE_WEAK_REFERENCEABLE (Processor)
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Processor)
 };
-
-//== Music theory shared by the editor ==
-struct ScaleDef { const char* name; std::vector<int> steps; };
-const std::vector<ScaleDef>& scales();
-float nearestInScale (float midi, int key, int scale);
 }

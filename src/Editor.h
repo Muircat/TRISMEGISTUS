@@ -1,41 +1,9 @@
 #pragma once
+#include "Look.h"
 #include "Processor.h"
 
 namespace azoth
 {
-// Windows 2000, lettered in pixel blackletter.
-class Look : public juce::LookAndFeel_V4
-{
-public:
-    Look();
-    juce::Font letter (float height) const;
-    static juce::Font plain (float height, bool bold = false);
-    static void raised (juce::Graphics&, juce::Rectangle<int>, bool pressed = false, bool fill = true);
-    static void sunken (juce::Graphics&, juce::Rectangle<int>);
-    static void group (juce::Graphics&, juce::Rectangle<int>, const juce::String&, const juce::Font&);
-
-    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override;
-    void drawButtonText (juce::Graphics&, juce::TextButton&, bool, bool) override;
-    void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool, bool) override;
-    void drawComboBox (juce::Graphics&, int, int, bool, int, int, int, int, juce::ComboBox&) override;
-    juce::Font getComboBoxFont (juce::ComboBox&) override { return letter (22); }
-    void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
-    void drawPopupMenuBackground (juce::Graphics&, int, int) override;
-    void drawPopupMenuItem (juce::Graphics&, const juce::Rectangle<int>&, bool, bool, bool, bool, bool, const juce::String&, const juce::String&, const juce::Drawable*, const juce::Colour*) override;
-    juce::Font getPopupMenuFont() override { return letter (22); }
-    void getIdealPopupMenuItemSize (const juce::String&, bool, int, int&, int&) override;
-    int getPopupMenuBorderSize() override { return 3; }
-    void drawLinearSlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider::SliderStyle, juce::Slider&) override;
-    int getSliderThumbRadius (juce::Slider&) override { return 6; }
-    void drawScrollbar (juce::Graphics&, juce::ScrollBar&, int, int, int, int, bool, int, int, bool, bool) override;
-    void drawTooltip (juce::Graphics&, const juce::String&, int, int) override;
-    juce::Rectangle<int> getTooltipBounds (const juce::String&, juce::Point<int>, juce::Rectangle<int>) override;
-private:
-    juce::Typeface::Ptr face;
-};
-
-struct Pictures { juce::Image base, over, field, note, raw, bone, rust, empty, icons; };
-
 class Roll : public juce::Component, public juce::SettableTooltipClient, private juce::ScrollBar::Listener
 {
 public:
@@ -112,7 +80,7 @@ public:
 
     static constexpr int W = 1180, H = 740;
 private:
-    class IconButton; class DragOut; class Desk; class Crawl;
+    class DragOut; class Desk; class Crawl;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void timerCallback() override;
     void open(); void load (const juce::File&); void saveAudio(); void saveNotes();

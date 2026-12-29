@@ -2,7 +2,7 @@
 
 ## Photographs
 
-All from PxHere, released under CC0 (public domain). Cut out, recoloured and combined for Azoth.
+All from PxHere, released under CC0 (public domain). Cut out, recoloured and combined for these plugins.
 
 | Used for | Source |
 |---|---|
@@ -24,4 +24,4 @@ Jacquard 12 by Sarah Cadigan-Fried, under the SIL Open Font License 1.1 (see `li
 
 ## Code
 
-Built with [JUCE](https://juce.com), used under the GNU Affero General Public License v3. Azoth is released under the same licence.
+Built with [JUCE](https://juce.com), used under the GNU Affero General Public License v3. Both plugins are released under the same licence.

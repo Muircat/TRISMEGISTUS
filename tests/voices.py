@@ -1,5 +1,5 @@
 import numpy as np,soundfile as sf,subprocess,sys,scipy.signal as ss
-SR=44100;R=np.random.default_rng(3)
+SR=int(__import__("os").environ.get("SR",44100));R=np.random.default_rng(3)
 def melody(notes,vib=.35,rate=5.6,slide=.06,bpm=1.0,drift=.12):
     """notes: (midi,dur) ; returns 5ms midi curve + bounds"""
     H=.005;c=[];b=[];t=0

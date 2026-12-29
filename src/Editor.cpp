@@ -1,137 +1,8 @@
 #include "Editor.h"
-#include "AzothArt.h"
 
 namespace azoth
 {
 using namespace juce;
-namespace
-{
-const Colour face (0xffd4d0c8), light (0xffffffff), soft (0xffece9e3), shade (0xff808080), dark (0xff404040), ink (0xff120404), blood (0xff7a0a12), navy (0xff0a246a), sky (0xffa6caf0);
-String noteName (double midi)
-{
-    static const char* n[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-    const int m = roundToInt (midi);
-    return String (n[((m % 12) + 12) % 12]) + String ((int) std::floor (m / 12.0));      // numbered as FL Studio does: middle C is C5
-}
-String clock (double s) { const int m = (int) (s / 60); return String (m) + ":" + String (s - m * 60, 2).paddedLeft ('0', 5); }
-}
-
-//==============================================================================
-Look::Look()
-{
-    face = Typeface::createSystemTypefaceFor (Art::Jacquard12_ttf, Art::Jacquard12_ttfSize);
-    setColour (ComboBox::textColourId, ink); setColour (Label::textColourId, ink); setColour (PopupMenu::textColourId, ink);
-    setColour (ToggleButton::textColourId, ink); setColour (TextButton::textColourOffId, ink); setColour (TextButton::textColourOnId, ink);
-    setColour (AlertWindow::backgroundColourId, azoth::face); setColour (AlertWindow::textColourId, ink); setColour (AlertWindow::outlineColourId, shade);
-}
-Font Look::letter (float h) const { return Font (FontOptions (face).withHeight (h)); }
-Font Look::plain (float h, bool bold) { return Font (FontOptions ("Tahoma", h, bold ? Font::bold : Font::plain)); }
-
-void Look::raised (Graphics& g, Rectangle<int> r, bool pressed, bool fill)
-{
-    if (fill) { g.setColour (azoth::face); g.fillRect (r); }
-    const auto edge = [&] (Colour tl, Colour br) { g.setColour (tl); g.fillRect (r.getX(), r.getY(), r.getWidth(), 1); g.fillRect (r.getX(), r.getY(), 1, r.getHeight()); g.setColour (br); g.fillRect (r.getX(), r.getBottom() - 1, r.getWidth(), 1); g.fillRect (r.getRight() - 1, r.getY(), 1, r.getHeight()); r.reduce (1, 1); };
-    if (pressed) { edge (dark, light); edge (shade, soft); } else { edge (light, dark); edge (soft, shade); }
-}
-void Look::sunken (Graphics& g, Rectangle<int> r)
-{
-    g.setColour (shade); g.fillRect (r.getX(), r.getY(), r.getWidth(), 1); g.fillRect (r.getX(), r.getY(), 1, r.getHeight());
-    g.setColour (light); g.fillRect (r.getX(), r.getBottom() - 1, r.getWidth(), 1); g.fillRect (r.getRight() - 1, r.getY(), 1, r.getHeight());
-    r.reduce (1, 1);
-    g.setColour (dark); g.fillRect (r.getX(), r.getY(), r.getWidth(), 1); g.fillRect (r.getX(), r.getY(), 1, r.getHeight());
-    g.setColour (soft); g.fillRect (r.getX(), r.getBottom() - 1, r.getWidth(), 1); g.fillRect (r.getRight() - 1, r.getY(), 1, r.getHeight());
-}
-void Look::group (Graphics& g, Rectangle<int> r, const String& name, const Font& f)
-{
-    const int w = GlyphArrangement::getStringWidthInt (f, name) + 8, y = r.getY() + 9;
-    const auto line = [&] (int o, Colour c)
-    {
-        g.setColour (c);
-        g.fillRect (r.getX() + o, y + o, 8, 1); g.fillRect (r.getX() + 10 + w, y + o, r.getWidth() - w - 12 + o, 1);
-        g.fillRect (r.getX() + o, y + o, 1, r.getBottom() - y - 2); g.fillRect (r.getRight() - 2 + o, y + o, 1, r.getBottom() - y - 2);
-        g.fillRect (r.getX() + o, r.getBottom() - 2 + o, r.getWidth() - 1, 1);
-    };
-    line (1, light); line (0, shade);
-    g.setColour (ink); g.setFont (f); g.drawText (name, r.getX() + 13, r.getY() - 2, w, 22, Justification::centredLeft, false);
-}
-void Look::drawButtonBackground (Graphics& g, Button& b, const Colour&, bool over, bool down)
-{
-    const auto r = b.getLocalBounds();
-    if (b.getComponentID() == "menu") { if (over || down) { g.setColour (navy); g.fillRect (r); } return; }
-    raised (g, r, down || b.getToggleState());
-    if (b.hasKeyboardFocus (false) && ! down) { g.setColour (ink); const float d[] { 1, 1 }; g.drawDashedLine ({ 5.f, 4.5f, (float) r.getWidth() - 5, 4.5f }, d, 2); g.drawDashedLine ({ 5.f, r.getHeight() - 4.5f, (float) r.getWidth() - 5, r.getHeight() - 4.5f }, d, 2); }
-}
-void Look::drawButtonText (Graphics& g, TextButton& b, bool over, bool down)
-{
-    const bool menu = b.getComponentID() == "menu";
-    auto r = b.getLocalBounds().translated (! menu && down ? 1 : 0, ! menu && down ? 1 : 0);
-    g.setFont (letter (menu ? 22.f : 26.f));
-    if (! b.isEnabled()) { g.setColour (light); g.drawText (b.getButtonText(), r.translated (1, 1), Justification::centred, false); g.setColour (shade); }
-    else g.setColour (menu && (over || down) ? light : ink);
-    g.drawText (b.getButtonText(), r, Justification::centred, false);
-}
-void Look::drawToggleButton (Graphics& g, ToggleButton& b, bool, bool)
-{
-    const Rectangle<int> box (0, (b.getHeight() - 13) / 2, 13, 13);
-    g.setColour (light); g.fillRect (box); sunken (g, box);
-    if (b.getToggleState())
-    {
-        Path p; const float x = (float) box.getX(), y = (float) box.getY();
-        p.startNewSubPath (x + 3, y + 6); p.lineTo (x + 5.4f, y + 8.8f); p.lineTo (x + 10, y + 3.6f);
-        g.setColour (blood); g.strokePath (p, PathStrokeType (2.2f));
-    }
-    g.setColour (ink); g.setFont (letter (22)); g.drawText (b.getButtonText(), 19, 0, b.getWidth() - 19, b.getHeight() - 1, Justification::centredLeft, false);
-}
-void Look::drawComboBox (Graphics& g, int w, int h, bool down, int, int, int, int, ComboBox&)
-{
-    g.setColour (light); g.fillRect (0, 0, w, h); sunken (g, { 0, 0, w, h });
-    const Rectangle<int> b (w - 19, 2, 17, h - 4); raised (g, b, down);
-    Path t; const float cx = (float) b.getCentreX() + (down ? 1.f : 0.f), cy = (float) b.getCentreY() + (down ? 1.f : 0.f);
-    t.addTriangle (cx - 4, cy - 2, cx + 4, cy - 2, cx, cy + 2.5f); g.setColour (ink); g.fillPath (t);
-}
-void Look::positionComboBoxText (ComboBox& c, Label& l) { l.setBounds (5, 0, c.getWidth() - 25, c.getHeight() - 1); l.setFont (letter (22)); l.setBorderSize ({}); }
-void Look::drawPopupMenuBackground (Graphics& g, int w, int h) { raised (g, { 0, 0, w, h }); }
-void Look::getIdealPopupMenuItemSize (const String& t, bool sep, int, int& w, int& h) { if (sep) { w = 40; h = 9; } else { w = GlyphArrangement::getStringWidthInt (letter (22), t) + 64; h = 24; } }
-void Look::drawPopupMenuItem (Graphics& g, const Rectangle<int>& r, bool sep, bool active, bool lit, bool ticked, bool, const String& text, const String& keys, const Drawable*, const Colour*)
-{
-    if (sep) { g.setColour (shade); g.fillRect (r.getX() + 2, r.getCentreY(), r.getWidth() - 4, 1); g.setColour (light); g.fillRect (r.getX() + 2, r.getCentreY() + 1, r.getWidth() - 4, 1); return; }
-    if (lit && active) { g.setColour (navy); g.fillRect (r); }
-    const Colour c = active ? (lit ? light : ink) : shade;
-    g.setFont (letter (22));
-    if (! active && ! lit) { g.setColour (light); g.drawText (text, r.withTrimmedLeft (23).translated (1, 0), Justification::centredLeft, false); }
-    g.setColour (c);
-    if (ticked) g.fillEllipse ((float) r.getX() + 9, (float) r.getCentreY() - 3, 6, 6);
-    g.drawText (text, r.withTrimmedLeft (22).translated (0, -1), Justification::centredLeft, false);
-    if (keys.isNotEmpty()) { g.setFont (plain (12)); g.drawText (keys, r.withTrimmedRight (10), Justification::centredRight, false); }
-}
-void Look::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float, float, Slider::SliderStyle, Slider& s)
-{
-    const int cy = y + h / 2 - 3;
-    g.setColour (light); g.fillRect (x - 5, cy - 2, w + 10, 5); sunken (g, { x - 5, cy - 2, w + 10, 5 });
-    g.setColour (dark); for (int i = 0; i <= 10; ++i) g.fillRect (x + w * i / 10, cy + 11, 1, i % 5 ? 2 : 4);
-    const float px = std::round (pos), t = (float) cy - 9, b = (float) cy + 10;
-    Path p; p.startNewSubPath (px - 5, t); p.lineTo (px + 5, t); p.lineTo (px + 5, b - 5); p.lineTo (px, b); p.lineTo (px - 5, b - 5); p.closeSubPath();
-    g.setColour (s.isEnabled() ? azoth::face : soft); g.fillPath (p);
-    g.setColour (light); g.drawLine (px - 4.5f, t, px - 4.5f, b - 5, 1); g.drawLine (px - 5, t + .5f, px + 4, t + .5f, 1); g.drawLine (px - 4.5f, b - 5, px, b - .5f, 1);
-    g.setColour (dark); g.drawLine (px + 4.5f, t, px + 4.5f, b - 5, 1); g.drawLine (px + 4.5f, b - 5, px, b - .5f, 1);
-    g.setColour (shade); g.drawLine (px + 3.5f, t + 1, px + 3.5f, b - 5.5f, 1);
-}
-void Look::drawScrollbar (Graphics& g, ScrollBar&, int x, int y, int w, int h, bool vertical, int start, int size, bool, bool down)
-{
-    static const Image check = [] { Image i (Image::RGB, 2, 2, true); i.setPixelAt (0, 0, light); i.setPixelAt (1, 1, light); i.setPixelAt (1, 0, azoth::face); i.setPixelAt (0, 1, azoth::face); return i; }();
-    g.setTiledImageFill (check, 0, 0, 1); g.fillRect (x, y, w, h);
-    if (size > 0) raised (g, vertical ? Rectangle<int> (x, start, w, size) : Rectangle<int> (start, y, size, h), down && false);
-}
-void Look::drawTooltip (Graphics& g, const String& t, int w, int h)
-{
-    g.fillAll (Colour (0xffffffe1)); g.setColour (ink); g.drawRect (0, 0, w, h); g.setFont (plain (13)); g.drawFittedText (t, 5, 2, w - 10, h - 4, Justification::centredLeft, 4);
-}
-Rectangle<int> Look::getTooltipBounds (const String& t, Point<int> p, Rectangle<int> area)
-{
-    const int full = GlyphArrangement::getStringWidthInt (plain (13), t) + 14, w = jmin (330, full), h = 20 + 16 * ((full - 1) / 316);
-    return Rectangle<int> (p.x + 12, p.y + 20, w, h).constrainedWithin (area);
-}
-
 //==============================================================================
 Roll::Roll (Processor& p, Pictures& i, Look& l) : proc (p), pics (i), look (l)
 {
@@ -246,7 +117,7 @@ void Roll::mouseMove (const MouseEvent& e)
         const auto cents = [] (double c) { return (c >= 0 ? "+" : "") + String (roundToInt (c)) + " cents"; };
         hint (noteName (n.dstPitch) + "  " + cents (off) + "   (sung " + noteName (n.srcPitch) + "  " + cents (was) + ")");
     }
-    else hint (area().contains (e.getPosition()) ? noteName (midiAt (e.position.y)) + "   " + clock (jmax (0.0, timeAt (e.position.x))) : String());
+    else hint (area().contains (e.getPosition()) ? noteName (midiAt (e.position.y)) + "   " + clockText (jmax (0.0, timeAt (e.position.x))) : String());
 }
 void Roll::mouseExit (const MouseEvent&) { hover = -1; if (hint) hint ({}); repaint(); }
 void Roll::mouseDown (const MouseEvent& e)
@@ -502,7 +373,7 @@ void Roll::paint (Graphics& g)
             g.setOpacity (1); g.drawImage (pics.empty, Rectangle<float> (850 * s, 560 * s).withCentre ({ (float) a.getCentreX(), (float) a.getBottom() - 280 * s }), RectanglePlacement::centred);
             String big = "Feed me a voice", small = "Drop a vocal here, or press Record and play your song in FL Studio.";
             if (cap == Processor::Capture::waiting) { big = "Waiting"; small = "Press play in FL Studio. Azoth records until the song stops."; }
-            else if (cap == Processor::Capture::running) { big = "Recording  " + clock (proc.recordedSeconds()); small = "Stop the song when the vocal is done."; }
+            else if (cap == Processor::Capture::running) { big = "Recording  " + clockText (proc.recordedSeconds()); small = "Stop the song when the vocal is done."; }
             else if (w == Processor::Work::listening) { big = "Listening  " + String (roundToInt (proc.progress() * 100)) + "%"; small = "Finding the notes."; }
             const auto f = look.letter (58); const Rectangle<int> r (a.getX(), a.getY() + 20, a.getWidth(), 58);
             g.setFont (f); g.setColour (Colours::black); g.drawText (big, r.translated (3, 3), Justification::centred, false); g.setColour (Colour (0xfff3e6cf)); g.drawText (big, r, Justification::centred, false);
@@ -516,7 +387,7 @@ void Roll::paint (Graphics& g)
     {
         Graphics::ScopedSaveState s (g); g.reduceClipRegion (keysW + 2, 0, a.getWidth() - 4, rulerH); g.setFont (Look::plain (11)); g.setColour (ink);
         double grid = 0.05; for (double c : { 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0 }) { grid = c; if (c * perSecond >= 64) break; }
-        for (double t = std::floor (left / grid) * grid; xOf (t) < getWidth(); t += grid) { const float x = xOf (t); g.fillRect (x, 13.f, 1.f, 7.f); g.drawText (clock (t), Rectangle<float> (x + 3, 3, 60, 14), Justification::centredLeft, false); }
+        for (double t = std::floor (left / grid) * grid; xOf (t) < getWidth(); t += grid) { const float x = xOf (t); g.fillRect (x, 13.f, 1.f, 7.f); g.drawText (clockText (t), Rectangle<float> (x + 3, 3, 60, 14), Justification::centredLeft, false); }
         if (take) { const float x = xOf (proc.headSeconds()); Path p; p.addTriangle (x - 6, 9, x + 6, 9, x, 20); g.setColour (blood); g.fillPath (p); }
     }
 }
@@ -531,26 +402,6 @@ void Roll::tick()
 }
 
 //==============================================================================
-class Editor::IconButton : public Button
-{
-public:
-    IconButton (const String& n, Pictures& p, Look& l, int i) : Button (n), pics (p), look (l), index (i) {}
-    void paintButton (Graphics& g, bool, bool down) override
-    {
-        const bool in = down || getToggleState();
-        Look::raised (g, getLocalBounds(), in);
-        const int o = in ? 1 : 0; const Rectangle<int> r (getWidth() / 2 - 15 + o, 4 + o, 30, 30);
-        g.setOpacity (isEnabled() ? 1.f : 0.35f); g.drawImage (pics.icons, r.getX(), r.getY(), 30, 30, index * 96, 0, 96, 96);
-        g.setOpacity (1); g.setColour (shade); g.drawRect (r.expanded (1));
-        g.setFont (look.letter (22)); const auto t = getLocalBounds().withTop (33).translated (o, o);
-        if (! isEnabled()) { g.setColour (light); g.drawText (getName(), t.translated (1, 1), Justification::centred, false); g.setColour (shade); }
-        else g.setColour (alert ? Colour (0xffb00010) : ink);
-        g.drawText (getName(), t, Justification::centred, false);
-    }
-    bool alert = false;
-private:
-    Pictures& pics; Look& look; int index;
-};
 class Editor::DragOut : public Component, public SettableTooltipClient
 {
 public:
@@ -610,9 +461,9 @@ public:
         g.drawText (ed.message.isNotEmpty() ? ed.message : ed.hintText, panes[0].reduced (6, 0), Justification::centredLeft, true);
         int edited = 0, picked = 0; for (auto& n : ed.roll->notes) { edited += n.edited(); picked += n.selected; }
         g.drawText (t ? String (ed.roll->notes.size()) + " notes, " + (picked ? String (picked) + " selected" : String (edited) + " changed") : String ("No vocal loaded"), panes[1].reduced (6, 0), Justification::centredLeft, true);
-        String right = t ? "Plays at " + clock (ed.proc.startInSong()) + " in the song" : String();
+        String right = t ? "Plays at " + clockText (ed.proc.startInSong()) + " in the song" : String();
         const auto w = ed.proc.work(); const auto cap = ed.proc.capture();
-        if (cap == Processor::Capture::waiting) right = "Waiting for FL Studio to play"; else if (cap == Processor::Capture::running) right = "Recording " + clock (ed.proc.recordedSeconds());
+        if (cap == Processor::Capture::waiting) right = "Waiting for FL Studio to play"; else if (cap == Processor::Capture::running) right = "Recording " + clockText (ed.proc.recordedSeconds());
         else if (w == Processor::Work::listening) right = "Finding notes " + String (roundToInt (ed.proc.progress() * 100)) + "%";
         g.drawText (right, panes[2].reduced (6, 0), Justification::centredLeft, true);
         if (w == Processor::Work::listening) { const auto p = panes[2]; g.setColour (blood); for (int x = 0; x < (int) (ed.proc.progress() * 9); ++x) g.fillRect (p.getRight() - 96 + x * 10, p.getY() + 5, 8, 11); }
@@ -632,8 +483,7 @@ private:
 
 Editor::Editor (Processor& p) : AudioProcessorEditor (p), proc (p)
 {
-    const auto im = [] (const void* d, int n) { return ImageCache::getFromMemory (d, n); };
-    pics = { im (Art::base_jpg, Art::base_jpgSize), im (Art::over_png, Art::over_pngSize), im (Art::field_jpg, Art::field_jpgSize), im (Art::note_jpg, Art::note_jpgSize), im (Art::raw_jpg, Art::raw_jpgSize), im (Art::bone_jpg, Art::bone_jpgSize), im (Art::rust_jpg, Art::rust_jpgSize), im (Art::empty_png, Art::empty_pngSize), im (Art::icons_png, Art::icons_pngSize) };
+    pics = loadPictures();
     setLookAndFeel (&look); tips.setLookAndFeel (&look);
     roll = std::make_unique<Roll> (proc, pics, look);
     desk = std::make_unique<Desk> (*this); crawl = std::make_unique<Crawl> (pics);
